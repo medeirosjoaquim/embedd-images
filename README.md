@@ -45,8 +45,8 @@ The first run creates `.venv/` and installs the dependencies (PyTorch with CUDA,
 
 - GitHub Actions (`.github/workflows/ios.yml`, free macOS runner) converts the model, checks the Core ML output
   against PyTorch, generates the Xcode project with XcodeGen and builds an **unsigned** `.ipa`.
-- `ios/install.sh` downloads the latest build, signs it with **your Apple ID** (free account works) using the
-  [Impactor](https://github.com/claration/impactor) CLI, and installs it over USB from Linux.
+- `ios/install.sh` downloads the latest build and opens [iloader](https://github.com/nab138/iloader), which signs it
+  with **your Apple ID** (free account works) and installs it over USB from Linux: sign in, then "Import IPA".
 
 ```bash
 # iPhone plugged in, unlocked, "Trust This Computer" accepted

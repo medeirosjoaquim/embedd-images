@@ -1,42 +1,39 @@
 #!/usr/bin/env bash
-# Install the latest ImgSim build on your iPhone over USB, signed with your (free) Apple ID.
+# Install the latest ImgSim build on your iPhone over USB, signed with your free Apple ID.
 #
 #   1. Plug in the iPhone, unlock it, tap "Trust This Computer".
-#   2. ./ios/install.sh            (first time: asks for your Apple ID, password and 2FA code)
-#   3. On the iPhone, first time only:
+#   2. ./ios/install.sh   -> downloads the latest build, then opens iloader
+#   3. In iloader: sign in with your Apple ID, then "Import IPA" and pick the file it prints.
+#   4. On the iPhone, first time only:
 #        Settings > Privacy & Security > Developer Mode > On (restarts the phone)
 #        Settings > General > VPN & Device Management > your Apple ID > Trust
 #
-# Free Apple IDs: the app stops opening after 7 days. Run this again to refresh it (your
-# embeddings are kept). Everything (tool, login, downloads) stays inside this project folder.
+# Free Apple IDs: the app stops opening after 7 days; run this again to refresh it
+# (your embeddings are kept). iloader's files stay in .cache/iloader inside this project.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$DIR"
 
-PLUME_VERSION="v2.7.3"
+ILOADER_VERSION="v2.4.5"
 TOOLS="$DIR/.cache/tools"
-PLUME="$TOOLS/plumesign-linux-x86_64"
-PLUME_HOME="$DIR/.cache/plume"
-mkdir -p "$TOOLS" "$PLUME_HOME/config" "$PLUME_HOME/data" "$PLUME_HOME/cache" "$DIR/.cache/tmp"
+ILOADER="$TOOLS/iloader/AppRun"
+ILOADER_HOME="$DIR/.cache/iloader"
+mkdir -p "$TOOLS" "$ILOADER_HOME"/{config,data,cache} "$DIR/.cache/tmp"
 
-# Run plumesign with its config/login stored inside the project (not in ~/.config).
-# Only for plumesign: gh must keep using your normal config, where your GitHub login is.
-plume() {
-  XDG_CONFIG_HOME="$PLUME_HOME/config" XDG_DATA_HOME="$PLUME_HOME/data" \
-  XDG_CACHE_HOME="$PLUME_HOME/cache" TMPDIR="$DIR/.cache/tmp" "$PLUME" "$@"
-}
-
-# 1. Signing/installing tool (Impactor CLI)
-if [ ! -x "$PLUME" ]; then
-  echo "Downloading plumesign $PLUME_VERSION ..."
-  gh release download "$PLUME_VERSION" -R claration/impactor -p plumesign-linux-x86_64 -D "$TOOLS" --clobber
-  chmod +x "$PLUME"
+# 1. iloader (official GitHub release, unpacked so it needs no FUSE and nothing in /tmp)
+if [ ! -x "$ILOADER" ]; then
+  echo "Downloading iloader $ILOADER_VERSION ..."
+  (cd "$TOOLS" && gh release download "$ILOADER_VERSION" -R nab138/iloader -p iloader-linux-amd64.AppImage --clobber \
+    && chmod +x iloader-linux-amd64.AppImage && rm -rf iloader squashfs-root \
+    && ./iloader-linux-amd64.AppImage --appimage-extract >/dev/null && mv squashfs-root iloader \
+    && rm iloader-linux-amd64.AppImage)
 fi
 
 # 2. Latest successful build from GitHub Actions
+IPA="$DIR/ios/build/ImgSim.ipa"
 if [ "${1:-}" = "--ipa" ] && [ -n "${2:-}" ]; then
-  IPA="$2"
+  IPA="$(realpath "$2")"
 else
   RUN=$(gh run list --workflow ios.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
   if [ -z "$RUN" ]; then
@@ -47,9 +44,7 @@ else
   REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
   ART=$(gh api "repos/$REPO/actions/runs/$RUN/artifacts" -q '.artifacts[] | select(.name=="ImgSim-ipa") | .id')
   mkdir -p ios/build
-  # Download the artifact archive ourselves (gh run download chokes when re-run over old files)
   gh api "repos/$REPO/actions/artifacts/$ART/zip" > ios/build/artifact.zip
-  IPA="ios/build/ImgSim.ipa"
   rm -f "$IPA"
   unzip -p ios/build/artifact.zip ImgSim.ipa > "$IPA"
   rm -f ios/build/artifact.zip
@@ -62,15 +57,19 @@ if ! idevice_id -l 2>/dev/null | grep -q .; then
   exit 1
 fi
 
-# 4. Apple ID login (once; stored in .cache/plume)
-if plume account list 2>&1 | grep -q "No accounts found"; then
-  read -rp "Apple ID email: " APPLE_ID
-  plume account login -u "$APPLE_ID"
-fi
+cat <<EOF
 
-# 5. Sign with your Apple ID, register this iPhone, install
-plume sign -p "$IPA" --apple-id --register-and-install
+iPhone found. Opening iloader...
+  1. Sign in with your Apple ID (password and 2FA go to Apple).
+     If sign-in fails, open Settings in iloader and try another anisette server.
+  2. Choose "Import IPA" and select:
+       $IPA
+  3. First time, on the iPhone: enable Developer Mode, and trust your Apple ID under
+     Settings > General > VPN & Device Management.
 
-echo
-echo "Installed. First time: enable Developer Mode and trust your Apple ID on the iPhone (see top of this script)."
-echo "Live logs from the app: idevicesyslog -p ImgSim"
+Live logs from the app afterwards: idevicesyslog -p ImgSim
+EOF
+
+XDG_CONFIG_HOME="$ILOADER_HOME/config" XDG_DATA_HOME="$ILOADER_HOME/data" \
+XDG_CACHE_HOME="$ILOADER_HOME/cache" TMPDIR="$DIR/.cache/tmp" \
+  nohup "$ILOADER" >"$ILOADER_HOME/iloader.log" 2>&1 &
