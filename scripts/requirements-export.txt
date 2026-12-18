@@ -1,0 +1,6 @@
+# Pinned for Core ML conversion (coremltools is tested up to torch 2.7)
+torch==2.7.1
+transformers==4.56.2
+coremltools==9.0
+numpy<2.3
+pillow

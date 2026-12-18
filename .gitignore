@@ -1,0 +1,39 @@
+# Environment & caches (venv, pip/uv cache, Hugging Face model weights, temp files)
+.venv/
+.cache/
+__pycache__/
+*.py[cod]
+
+# Generated data: embeddings, copied images, logs
+data/
+*.npy
+*.npz
+*.pt
+*.pth
+*.safetensors
+*.log
+
+# Images (never commit pictures)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+*.gif
+*.tif
+*.tiff
+*.heic
+
+# Streamlit secrets / editor / OS
+.streamlit/secrets.toml
+.vscode/
+.idea/
+.DS_Store
+.venv-export/
+*.mlpackage
+*.ipa
+ios/build/
+ios/*.xcodeproj/
+ios/ImgSim/Info.plist
+ios/ShareExtension/Info.plist
+ios/Models/

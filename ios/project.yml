@@ -1,0 +1,77 @@
+# XcodeGen spec: `xcodegen generate` (run in CI) creates ImgSim.xcodeproj. No Mac needed locally.
+name: ImgSim
+options:
+  bundleIdPrefix: com.imgsim
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    OTHER_SWIFT_FLAGS: "-Xcc -DACCELERATE_NEW_LAPACK"
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "2"
+    TARGETED_DEVICE_FAMILY: "1"
+    # Built unsigned; CI ad-hoc signs with the entitlements, then ios/install.sh signs it
+    # with your Apple ID on Linux.
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+
+targets:
+  ImgSim:
+    type: application
+    platform: iOS
+    sources:
+      - path: ImgSim
+        excludes: ["*.entitlements"]
+      - path: Shared
+      - path: Models/DINOv2Small.mlpackage   # generated in CI by scripts/export_coreml.py
+        type: file
+        buildPhase: sources
+    dependencies:
+      - target: ImgSimShare
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.imgsim.app
+        PRODUCT_NAME: ImgSim
+        CODE_SIGN_ENTITLEMENTS: ImgSim/ImgSim.entitlements
+    info:
+      path: ImgSim/Info.plist
+      properties:
+        CFBundleDisplayName: ImgSim
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
+        NSPhotoLibraryUsageDescription: ImgSim looks at your photos on this iPhone to find similar ones. Nothing leaves the device.
+        UIBackgroundModes: [processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.imgsim.app.index]
+        ITSAppUsesNonExemptEncryption: false
+
+  ImgSimShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+        excludes: ["*.entitlements"]
+      - path: Shared
+      - path: Models/DINOv2Small.mlpackage
+        type: file
+        buildPhase: sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.imgsim.app.share
+        PRODUCT_NAME: ImgSimShare
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/ImgSimShare.entitlements
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Find Similar
+        NSPhotoLibraryUsageDescription: ImgSim looks at your photos on this iPhone to find similar ones. Nothing leaves the device.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 1

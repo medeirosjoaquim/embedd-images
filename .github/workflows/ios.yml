@@ -1,0 +1,78 @@
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "scripts/export_coreml.py"
+      - "scripts/requirements-export.txt"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements-export.txt
+
+      - name: Cache DINOv2 weights
+        uses: actions/cache@v6
+        with:
+          path: .cache/huggingface
+          key: hf-dinov2-small-v1
+
+      - name: Install conversion tools
+        run: pip install -r scripts/requirements-export.txt
+
+      - name: Convert DINOv2 to Core ML and check it against PyTorch
+        run: python scripts/export_coreml.py --out ios/Models/DINOv2Small.mlpackage --validate
+
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          cd ios
+          xcodebuild -project ImgSim.xcodeproj -target ImgSim -configuration Release \
+            -sdk iphoneos SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -quiet build
+
+      - name: Ad-hoc sign with entitlements and package .ipa
+        # The entitlements (App Group shared with the share extension) must be in the
+        # binaries so the Linux signer registers the group for your Apple ID.
+        run: |
+          APP=ios/build/Release-iphoneos/ImgSim.app
+          APPEX="$APP/PlugIns/ImgSimShare.appex"
+          for f in "$APP/DINOv2Small.mlmodelc" "$APPEX" "$APPEX/DINOv2Small.mlmodelc"; do
+            test -e "$f" || { echo "missing: $f"; find "$APP" -maxdepth 3; exit 1; }
+          done
+          codesign -f -s - --entitlements ios/ShareExtension/ImgSimShare.entitlements "$APPEX"
+          codesign -f -s - --entitlements ios/ImgSim/ImgSim.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          (cd dist && zip -qry ImgSim.ipa Payload)
+          ls -la dist/ImgSim.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ImgSim-ipa
+          path: dist/ImgSim.ipa
+          retention-days: 30
