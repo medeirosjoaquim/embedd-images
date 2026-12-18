@@ -37,3 +37,14 @@ ios/*.xcodeproj/
 ios/ImgSim/Info.plist
 ios/ShareExtension/Info.plist
 ios/Models/
+
+# Kotlin Multiplatform / Android
+mobile/.gradle/
+mobile/.kotlin/
+mobile/**/build/
+mobile/local.properties
+mobile/androidApp/src/main/assets/*.onnx
+mobile/iosApp/*.xcodeproj/
+mobile/iosApp/iosApp/Info.plist
+*.apk
+mobile/iosApp/ShareInfo.plist
