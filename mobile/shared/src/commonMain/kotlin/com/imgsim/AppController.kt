@@ -108,17 +108,22 @@ class AppController(
     /** Embeds every photo not handled yet, in batches saved as they finish (resumable). */
     fun startIndexing(onFinished: (() -> Unit)? = null) {
         if (_indexing.value || !_hasAccess.value) { onFinished?.invoke(); return }
+        _indexing.value = true  // set before launching: a second tap can't start a second job
         indexJob = scope.launch {
-            refresh()
-            val known = store.knownIds()
-            val todo = _photos.value.filter { it.id !in known }.map { it.id }
-            if (todo.isEmpty()) { _status.value = "All photos embedded."; onFinished?.invoke(); return@launch }
-            _indexing.value = true
-            platform.keepScreenOn(true)
-            _status.value = "Embedding ${todo.size} photos…"
-            val started = TimeSource.Monotonic.markNow()
-            var done = 0
+            var worked = false
             try {
+                refresh()
+                val known = store.knownIds()
+                val todo = _photos.value.filter { it.id !in known }.map { it.id }
+                if (todo.isEmpty()) {
+                    _status.value = "All photos embedded."
+                    return@launch
+                }
+                worked = true
+                platform.keepScreenOn(true)
+                _status.value = "Embedding ${todo.size} photos…"
+                val started = TimeSource.Monotonic.markNow()
+                var done = 0
                 for (batch in todo.chunked(16)) {
                     if (!isActive) break
                     val vectors = withContext(Dispatchers.Default) {
@@ -135,12 +140,14 @@ class AppController(
                     _failed.value += bad.size
                     _rate.value = done / maxOf(started.elapsedNow().inWholeMilliseconds / 1000.0, 0.001)
                 }
-                _status.value = if (isActive) "Done." else "Paused. Tap Embed to resume."
+                _status.value = "Done."
             } finally {
                 _indexing.value = false
-                platform.keepScreenOn(false)
-                if (remaining > 0) platform.scheduleBackgroundIndexing()
-                regroup()
+                if (worked) {
+                    platform.keepScreenOn(false)
+                    if (remaining > 0) platform.scheduleBackgroundIndexing()
+                    regroup()
+                }
                 onFinished?.invoke()
             }
         }
