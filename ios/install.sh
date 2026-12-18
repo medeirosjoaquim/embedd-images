@@ -3,6 +3,8 @@
 #
 #   1. Plug in the iPhone, unlock it, tap "Trust This Computer".
 #   2. ./ios/install.sh   -> downloads the latest build, then opens iloader
+#      ./ios/install.sh --kmp   -> the Kotlin Multiplatform build instead (same app id and
+#                                  data: it replaces the Swift app and keeps your embeddings)
 #   3. In iloader: sign in with your Apple ID, then "Import IPA" and pick the file it prints.
 #   4. On the iPhone, first time only:
 #        Settings > Privacy & Security > Developer Mode > On (restarts the phone)
@@ -31,18 +33,25 @@ if [ ! -x "$ILOADER" ]; then
 fi
 
 # 2. Latest successful build from GitHub Actions
+WORKFLOW=ios.yml
+ARTIFACT=ImgSim-ipa
+if [ "${1:-}" = "--kmp" ]; then
+  WORKFLOW=mobile.yml
+  ARTIFACT=ImgSim-KMP-ipa
+  shift
+fi
 IPA="$DIR/ios/build/ImgSim.ipa"
 if [ "${1:-}" = "--ipa" ] && [ -n "${2:-}" ]; then
   IPA="$(realpath "$2")"
 else
-  RUN=$(gh run list --workflow ios.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
+  RUN=$(gh run list --workflow "$WORKFLOW" --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
   if [ -z "$RUN" ]; then
-    echo "No successful iOS build yet. Check: gh run list --workflow ios.yml"
+    echo "No successful iOS build yet. Check: gh run list --workflow $WORKFLOW"
     exit 1
   fi
   echo "Downloading build from run $RUN ..."
   REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-  ART=$(gh api "repos/$REPO/actions/runs/$RUN/artifacts" -q '.artifacts[] | select(.name=="ImgSim-ipa") | .id')
+  ART=$(gh api "repos/$REPO/actions/runs/$RUN/artifacts" -q ".artifacts[] | select(.name==\"$ARTIFACT\") | .id")
   mkdir -p ios/build
   gh api "repos/$REPO/actions/artifacts/$ART/zip" > ios/build/artifact.zip
   rm -f "$IPA"

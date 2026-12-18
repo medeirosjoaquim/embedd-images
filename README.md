@@ -38,6 +38,37 @@ The first run creates `.venv/` and installs the dependencies (PyTorch with CUDA,
 ./imgsim.sh info
 ```
 
+## Mobile apps: iPhone and Android (Kotlin Multiplatform)
+
+`mobile/` is the same app for **iOS and Android** from one Kotlin codebase:
+
+| | Shared Kotlin (`mobile/shared/src/commonMain`) | iOS | Android |
+|---|---|---|---|
+| UI (Index / Search / Groups) | Compose Multiplatform | | |
+| Embedding store, resume, search, grouping | ✔ (same files as the Swift app) | | |
+| Model | | Core ML (Neural Engine) | ONNX Runtime (XNNPACK) |
+| Photos | | PhotoKit | MediaStore |
+| Background embedding | | BGProcessingTask | WorkManager (while charging) |
+| Share a photo → similar ones | | Share extension (Swift) | Share target ("Find similar") |
+
+GitHub Actions (`.github/workflows/mobile.yml`) exports the model (ONNX and Core ML, both checked against
+PyTorch), runs the shared tests and builds both apps:
+
+```bash
+./ios/install.sh --kmp     # iPhone: KMP build (replaces the Swift app, keeps your embeddings)
+gh run download -n ImgSim-apk -D mobile/build   # Android: the APK, sideload it on the phone
+```
+
+Building locally (Android APK and tests only; iOS needs the macOS runner):
+
+```bash
+./mobile/gradle.sh :shared:testAndroidHostTest :androidApp:assembleDebug
+```
+
+`gradle.sh` keeps Gradle, the Android SDK, Kotlin/Native and JVM temp files in `.cache/`.
+
+The Swift app in `ios/` stays until the KMP iPhone app matches it.
+
 ## iPhone app (on-device, no Mac needed)
 
 `ios/` contains **ImgSim**, a SwiftUI app that embeds your whole photo library on the iPhone
