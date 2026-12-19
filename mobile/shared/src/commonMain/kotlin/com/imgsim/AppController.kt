@@ -52,6 +52,10 @@ class AppController(
     val threshold = MutableStateFlow(0.85f)
     val windowHours = MutableStateFlow(0.0)
 
+    /** Which bottom tab is active, and whether a detail screen (no tab bar) is open in it. */
+    val currentTab = MutableStateFlow(com.imgsim.ui.Tab.Index)
+    val detailOpen = MutableStateFlow(false)
+
     private val _externalQuery = MutableStateFlow<ExternalQuery?>(null)
     val externalQuery: StateFlow<ExternalQuery?> = _externalQuery
 
